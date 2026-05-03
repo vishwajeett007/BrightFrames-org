@@ -11,6 +11,18 @@ Pulse Reel is a production-ready, scroll-based photo and video feed web applicat
 - **Modular & Scalable Architecture**: Built using a feature-first architectural pattern. Each domain (e.g., `feed`) encapsulates its own components, data mocks, Zod schemas, Zustand stores, and types, making the codebase highly scalable and maintainable.
 - **Modern UI**: Designed with an ultra-premium dark aesthetic using **Tailwind CSS**, **Shadcn UI**, and modern web design principles (glassmorphism, subtle gradients, and typography via Google Geist fonts).
 
+## 📸 Screenshots
+
+<div align="center">
+  <img src="src/image.png" width="800" alt="Home Feed Desktop" />
+  <br />
+  <div style="display: flex; justify-content: center; gap: 10px; margin-top: 20px;">
+    <img src="src/image-1.png" width="260" alt="Mobile View 1" />
+    <img src="src/image-2.png" width="260" alt="Mobile View 2" />
+    <img src="src/image-3.png" width="260" alt="Mobile View 3" />
+  </div>
+</div>
+
 ## 🛠 Tech Stack
 
 - **Framework**: Next.js 16+ (App Router)
