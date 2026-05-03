@@ -26,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type MediaCardProps = {
   index: number;
-  mode?: "home" | "reels";
+  mode?: "home" | "reels" | "explore" | "library";
   post: FeedPost;
   onOpenComments?: () => void;
 };
