@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { useInView, motion, AnimatePresence } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useInView } from "framer-motion";
 import {
   Bell,
   Compass,
@@ -16,7 +16,6 @@ import {
   User,
 } from "lucide-react";
 
-import type { FeedFilter } from "../types";
 import { cn } from "@/lib/utils";
 import { useFeedStore } from "../store";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -25,7 +24,6 @@ import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { CommentsSheet } from "./comments-sheet";
 import { ComposePanel } from "./compose-panel";
@@ -33,88 +31,85 @@ import { MediaCard } from "./media-card";
 
 const navItems = [
   { label: "Home", icon: Home, href: "/" },
-  { label: "Explore", icon: Compass, href: "/" },
+  { label: "Explore", icon: Compass, href: "/explore" },
   { label: "Reels", icon: PlaySquare, href: "/reels" },
-  { label: "Library", icon: Library, href: "/" },
-  { label: "Inbox", icon: MessageCircle, href: "/" },
+  { label: "Library", icon: Library, href: "/library" },
+  { label: "Inbox", icon: MessageCircle, href: "/inbox" },
 ];
 
 type SocialFeedAppProps = {
-  mode?: "home" | "reels";
+  mode?: "home" | "reels" | "explore" | "library";
 };
 
+/**
+ * SocialFeedApp is the main shell component for the social experience.
+ * It manages the layout, navigation, search, and filtering of the feed.
+ */
 export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
-  const [query, setQuery] = useState("");
-  const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null);
-  const [isTabsVisible, setIsTabsVisible] = useState(true);
-  const tabsTimeoutRef = useRef<NodeJS.Timeout>(null);
-  
-  const isReelsMode = mode === "reels";
+  // --- Local State ---
+  const [query, setQuery] = useState(""); // Search query for filtering posts
+  const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null); // Track which post's comment sheet is open
+
+  // --- Mode Flags ---
+  const isReelsMode = mode === "reels";     // Immersive vertical video mode
+  const isLibraryMode = mode === "library"; // User's saved collection mode
+  const isExploreMode = mode === "explore"; // Content discovery mode
+
+  // --- Global Store State (Zustand) ---
   const autoplay = useFeedStore((state) => state.autoplay);
-  const filter = useFeedStore((state) => state.filter);
   const muted = useFeedStore((state) => state.muted);
   const posts = useFeedStore((state) => state.posts);
+  const savedPostIds = useFeedStore((state) => state.savedPostIds);
   const visibleCount = useFeedStore((state) => state.visibleCount);
   const setAutoplay = useFeedStore((state) => state.setAutoplay);
-  const setFilter = useFeedStore((state) => state.setFilter);
   const setMuted = useFeedStore((state) => state.setMuted);
 
+  /**
+   * Memoized logic to filter posts based on the current mode and search query.
+   * This ensures we only re-calculate when necessary.
+   */
   const filteredPosts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
     return posts.filter((post) => {
-      const matchesSurface = !isReelsMode || post.media.type === "video";
-      const matchesFilter =
-        isReelsMode ||
-        filter === "all" ||
-        (filter === "photos" && post.media.type === "photo") ||
-        (filter === "videos" && post.media.type === "video");
+      // 1. Library Filter: Only show posts the user has bookmarked
+      if (isLibraryMode && !savedPostIds.includes(post.id)) {
+        return false;
+      }
 
+      // 2. Surface Filter: Reels mode should only display video content
+      const matchesSurface = !isReelsMode || post.media.type === "video";
+      
+      // 3. Search Filter: Match against author name, username, or tags
       const matchesQuery =
         !normalizedQuery ||
         post.author.name.toLowerCase().includes(normalizedQuery) ||
         post.author.username.toLowerCase().includes(normalizedQuery) ||
         post.tags.some((tag) => tag.toLowerCase().includes(normalizedQuery));
 
-      return matchesSurface && matchesFilter && matchesQuery;
+      return matchesSurface && matchesQuery;
     });
-  }, [filter, isReelsMode, posts, query]);
+  }, [isLibraryMode, isReelsMode, posts, query, savedPostIds]);
 
+  // Handle lazy loading by slicing only the visible portion of the filtered posts
   const visiblePosts = filteredPosts.slice(0, visibleCount);
-
-  const handleUserActivity = useCallback(() => {
-    setIsTabsVisible(true);
-    if (tabsTimeoutRef.current) {
-      clearTimeout(tabsTimeoutRef.current);
-    }
-    tabsTimeoutRef.current = setTimeout(() => {
-      setIsTabsVisible(false);
-    }, 2500);
-  }, []);
-
-  useEffect(() => {
-    handleUserActivity();
-    return () => {
-      if (tabsTimeoutRef.current) clearTimeout(tabsTimeoutRef.current);
-    };
-  }, [handleUserActivity]);
 
   return (
     <div className="h-svh overflow-hidden bg-background text-foreground">
       <div
         className={cn(
-          "mx-auto grid h-full",
+          "mx-auto grid h-full transition-all duration-300",
           isReelsMode
-            ? "max-w-none lg:grid-cols-[228px_minmax(0,1fr)]"
-            : "max-w-7xl lg:grid-cols-[228px_minmax(0,1fr)] xl:grid-cols-[228px_minmax(0,1fr)_320px]"
+            ? "max-w-[1600px] md:grid-cols-[80px_minmax(0,1fr)] lg:grid-cols-[228px_minmax(0,1fr)]"
+            : "max-w-7xl md:grid-cols-[80px_minmax(0,1fr)] lg:grid-cols-[228px_minmax(0,1fr)] xl:grid-cols-[228px_minmax(0,1fr)_320px]"
         )}
       >
-        <aside className="hidden border-r bg-card/80 px-4 py-5 backdrop-blur lg:block">
-          <div className="mb-8 flex items-center gap-2">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <aside className="hidden border-r bg-card/80 px-2 py-5 backdrop-blur md:block lg:px-4">
+          <div className="mb-8 flex items-center gap-2 lg:px-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground mx-auto lg:mx-0">
               <GalleryVerticalEnd className="size-5" />
             </div>
-            <div>
+            <div className="hidden lg:block">
               <p className="text-base font-bold leading-tight">Pulse Reel</p>
               <p className="text-xs text-muted-foreground">Creator feed</p>
             </div>
@@ -124,7 +119,9 @@ export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
             {navItems.map((item) => {
               const active =
                 (mode === "home" && item.href === "/" && item.label === "Home") ||
-                (mode === "reels" && item.href === "/reels");
+                (mode === "reels" && item.href === "/reels") ||
+                (mode === "explore" && item.href === "/explore") ||
+                (mode === "library" && item.href === "/library");
 
               return (
                 <Link
@@ -133,12 +130,14 @@ export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
                   className={cn(
                     buttonVariants({
                       variant: active ? "secondary" : "ghost",
+                      size: "lg",
                     }),
-                    "w-full justify-start gap-3"
+                    "w-full justify-center lg:justify-start gap-3 px-0 lg:px-3"
                   )}
+                  title={item.label}
                 >
-                  <item.icon className="size-4" />
-                  {item.label}
+                  <item.icon className="size-5 lg:size-4" />
+                  <span className="hidden lg:inline">{item.label}</span>
                 </Link>
               );
             })}
@@ -146,7 +145,7 @@ export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
 
           <Separator className="my-6" />
 
-          <div className="space-y-5">
+          <div className="space-y-5 lg:block hidden">
             <ToggleRow
               checked={autoplay}
               label="Autoplay"
@@ -173,95 +172,74 @@ export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
             isReelsMode ? "bg-black" : "bg-card"
           )}
         >
-          <div
-            className={cn(
-              "absolute inset-x-0 top-0 z-20 border-b bg-card/90 px-3 py-3 backdrop-blur",
-              isReelsMode && "hidden md:block"
-            )}
-          >
-            <div className="mx-auto flex max-w-3xl items-center gap-3">
-              <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="h-9 pl-9"
-                  placeholder="Search"
-                  aria-label="Search posts"
-                />
+          {/* 
+              Top Header: Contains search and global actions.
+              Hidden in Reels mode to provide an immersive, full-screen experience.
+          */}
+          {!isReelsMode && (
+            <div className="absolute inset-x-0 top-0 z-20 border-b bg-card/90 px-3 py-3 backdrop-blur">
+              <div className="mx-auto flex max-w-3xl items-center gap-3">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    className="h-9 pl-9"
+                    placeholder="Search"
+                    aria-label="Search posts"
+                  />
+                </div>
+                <ThemeToggle />
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  title="Notifications"
+                  className="hidden sm:inline-flex"
+                >
+                  <Bell />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  title="Profile"
+                  className="hidden sm:inline-flex"
+                >
+                  <User />
+                </Button>
               </div>
-              <ThemeToggle />
-              <Button
-                variant="outline"
-                size="icon-lg"
-                title="Notifications"
-                className="hidden sm:inline-flex"
-              >
-                <Bell />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon-lg"
-                title="Profile"
-                className="hidden sm:inline-flex"
-              >
-                <User />
-              </Button>
             </div>
-          </div>
+          )}
 
+          {/* 
+              Reels Mobile Header: Minimalist header for mobile video viewing.
+              Provides a quick link back to the home feed.
+          */}
           {isReelsMode ? (
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))] md:hidden">
               <Link
                 href="/"
-                className="pointer-events-auto rounded-lg bg-black/30 px-3 py-2 text-sm font-semibold text-white backdrop-blur"
+                className="pointer-events-auto flex items-center gap-2 rounded-full bg-black/20 px-3 py-1.5 text-sm font-bold text-white backdrop-blur-md border border-white/10"
               >
+                <GalleryVerticalEnd className="size-4" />
                 Pulse Reel
               </Link>
-              <div className="pointer-events-auto">
+              <div className="pointer-events-auto flex items-center gap-2">
                 <ThemeToggle />
               </div>
             </div>
           ) : null}
 
+          {/* 
+              Feed Container: The scrollable area containing the posts.
+              - Reels mode: Snap-scrolling enabled for a native TikTok-like feel.
+              - Home mode: Natural scrolling with standard spacing.
+          */}
           <div
-            onScroll={handleUserActivity}
-            onPointerMove={handleUserActivity}
             className={cn(
-              "feed-scroll h-full snap-y snap-mandatory overflow-y-auto scroll-smooth",
-              isReelsMode ? "bg-black pt-0" : "pb-20 pt-10 lg:pb-0"
+              "feed-scroll h-full overflow-y-auto scroll-smooth",
+              isReelsMode ? "snap-y snap-mandatory bg-black pt-0" : "bg-card pb-20 pt-16 lg:pb-0 lg:pt-16"
             )}
           >
-            <AnimatePresence>
-              {isTabsVisible && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.3 }}
-                  className={cn(
-                    "sticky top-[61px] z-10 mx-auto max-w-3xl justify-center px-3 pt-4",
-                    isReelsMode ? "hidden md:flex" : "flex"
-                  )}
-                  onMouseEnter={handleUserActivity}
-                >
-                  <Tabs
-                    value={filter}
-                    onValueChange={(value) => {
-                      setFilter(value as FeedFilter);
-                      handleUserActivity();
-                    }}
-                    className="rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur"
-                  >
-                    <TabsList>
-                      <TabsTrigger value="all">For You</TabsTrigger>
-                      <TabsTrigger value="photos">Photos</TabsTrigger>
-                      <TabsTrigger value="videos">Videos</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                </motion.div>
-              )}
-            </AnimatePresence>
 
             {visiblePosts.length > 0 ? (
               visiblePosts.map((post, index) => (
@@ -275,11 +253,19 @@ export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
               ))
             ) : (
               <div className="flex min-h-[100svh] items-center justify-center px-6">
-                <div className="rounded-lg border bg-muted p-6 text-center">
-                  <Sparkles className="mx-auto mb-3 size-6 text-teal-600" />
-                  <p className="font-semibold">No posts found</p>
+                <div className="rounded-lg border bg-muted p-6 text-center max-w-sm">
+                  {isLibraryMode ? (
+                    <Library className="mx-auto mb-3 size-6 text-primary" />
+                  ) : (
+                    <Sparkles className="mx-auto mb-3 size-6 text-teal-600" />
+                  )}
+                  <p className="font-semibold">
+                    {isLibraryMode ? "No saved posts yet" : "No posts found"}
+                  </p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Try another creator, tag, or media type.
+                    {isLibraryMode 
+                      ? "Posts you save will appear here for easy access." 
+                      : "Try another creator, tag, or media type."}
                   </p>
                 </div>
               </div>
@@ -288,32 +274,44 @@ export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
             <FeedLoader hasMore={visibleCount < filteredPosts.length} />
           </div>
 
-          {!isReelsMode ? (
-            <nav className="absolute inset-x-0 bottom-0 z-30 border-t bg-card/90 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
-              <div className="mx-auto grid max-w-sm grid-cols-2 gap-2">
-                <Link
-                  href="/"
-                  className={cn(
-                    buttonVariants({ variant: "secondary" }),
-                    "justify-center gap-2"
-                  )}
-                >
-                  <Home className="size-4" />
-                  Home
-                </Link>
-                <Link
-                  href="/reels"
-                  className={cn(
-                    buttonVariants({ variant: "ghost" }),
-                    "justify-center gap-2"
-                  )}
-                >
-                  <PlaySquare className="size-4" />
-                  Reels
-                </Link>
-              </div>
-            </nav>
-          ) : null}
+          <nav
+            className={cn(
+              "absolute inset-x-0 bottom-0 z-30 border-t px-3 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden",
+              isReelsMode
+                ? "border-white/10 bg-black/80 text-white"
+                : "border-border bg-card/90 text-foreground"
+            )}
+          >
+            <div className="mx-auto flex max-w-sm items-center justify-around gap-2">
+              {navItems.slice(0, 4).map((item) => {
+                const active =
+                  (mode === "home" && item.href === "/" && item.label === "Home") ||
+                  (mode === "reels" && item.href === "/reels") ||
+                  (mode === "explore" && item.href === "/explore") ||
+                  (mode === "library" && item.href === "/library");
+
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className={cn(
+                      "flex flex-col items-center gap-1 px-3 py-1 text-[10px] font-medium transition-colors",
+                      active
+                        ? isReelsMode
+                          ? "text-white"
+                          : "text-primary"
+                        : isReelsMode
+                          ? "text-white/50 hover:text-white/80"
+                          : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <item.icon className={cn("size-5", active && "scale-110")} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
         </main>
 
         <aside
@@ -335,7 +333,7 @@ export function SocialFeedApp({ mode = "home" }: SocialFeedAppProps) {
           </section>
         </aside>
       </div>
-      
+
       <CommentsSheet
         postId={activeCommentPostId}
         onClose={() => setActiveCommentPostId(null)}

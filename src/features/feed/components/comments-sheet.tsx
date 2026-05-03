@@ -1,10 +1,11 @@
-"use client";
-
+import { type FormEvent, useState } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { X } from "lucide-react";
+import { Send, X } from "lucide-react";
 import { useFeedStore } from "../store";
+import { commentSchema } from "../schemas";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface CommentsSheetProps {
   postId: string | null;
@@ -12,10 +13,32 @@ interface CommentsSheetProps {
 }
 
 export function CommentsSheet({ postId, onClose }: CommentsSheetProps) {
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const commentsByPost = useFeedStore((state) => state.commentsByPost);
+  const addComment = useFeedStore((state) => state.addComment);
   const dragControls = useDragControls();
 
   const comments = postId ? commentsByPost[postId] ?? [] : [];
+
+  function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!postId) return;
+
+    const result = commentSchema.safeParse({
+      postId,
+      message: comment,
+    });
+
+    if (!result.success) {
+      setError(result.error.issues[0]?.message ?? "Please check your comment.");
+      return;
+    }
+
+    addComment(postId, result.data.message);
+    setComment("");
+    setError(null);
+  }
 
   return (
     <AnimatePresence>
@@ -48,7 +71,7 @@ export function CommentsSheet({ postId, onClose }: CommentsSheetProps) {
                 onClose();
               }
             }}
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] min-h-[50vh] flex-col rounded-t-3xl border-t bg-card text-card-foreground shadow-2xl md:left-1/2 md:w-[480px] md:-translate-x-1/2"
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] min-h-[50vh] flex-col rounded-t-3xl border-t bg-card text-card-foreground shadow-2xl md:left-1/2 md:w-[480px] md:-translate-x-1/2 overflow-hidden"
           >
             <div
               className="flex w-full cursor-grab items-center justify-center pb-2 pt-4 active:cursor-grabbing"
@@ -64,7 +87,7 @@ export function CommentsSheet({ postId, onClose }: CommentsSheetProps) {
               </Button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-6 pb-24">
               {comments.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center text-muted-foreground">
                   <p>No comments yet.</p>
@@ -95,6 +118,48 @@ export function CommentsSheet({ postId, onClose }: CommentsSheetProps) {
                   ))}
                 </div>
               )}
+            </div>
+
+            <div className="absolute inset-x-0 bottom-0 border-t bg-card/95 p-4 backdrop-blur-md">
+              <form
+                className="flex items-center gap-2"
+                onSubmit={handleCommentSubmit}
+              >
+                <Avatar size="sm" className="hidden sm:flex">
+                  <AvatarImage src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=160&q=80" />
+                  <AvatarFallback>U</AvatarFallback>
+                </Avatar>
+                <div className="relative flex-1">
+                  <Input
+                    value={comment}
+                    onChange={(event) => setComment(event.target.value)}
+                    className="h-10 pr-10 focus-visible:ring-primary/30"
+                    placeholder="Add a comment..."
+                    aria-label="Add a comment"
+                  />
+                  <Button
+                    type="submit"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1 top-1/2 size-8 -translate-y-1/2 text-primary hover:bg-transparent"
+                    disabled={!comment.trim()}
+                  >
+                    <Send className="size-4" />
+                  </Button>
+                </div>
+              </form>
+              <AnimatePresence>
+                {error ? (
+                  <motion.p
+                    className="mt-2 px-1 text-xs text-destructive"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                  >
+                    {error}
+                  </motion.p>
+                ) : null}
+              </AnimatePresence>
             </div>
           </motion.div>
         </>
